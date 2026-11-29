@@ -1,0 +1,28 @@
+address,name,group,vault_type,relationship,first_date,last_date,n_obs,median_gap_days,account_value_last
+0xdfc24b077bc1425ad1dea75bcb6f8158e10df303,Hyperliquidity Provider (HLP),hlp,backstop,parent,2023-05-10,2026-11-29,103,14.0,152748772.562533
+0x2e3d94f0562703b25c83308a05046ddaf9a8dd14,HLP Liquidator,hlp_child,backstop,child,2023-08-09,2026-11-29,96,14.0,999998.574897
+0xb0a55f13d22f66e6d495ac98113841b2326e9540,HLP Liquidator 2,hlp_child,backstop,child,2025-04-23,2026-11-29,86,7.0,29999699.12716
+0x5e177e5e39c0f4e421f5865a6d8beed8d921cb70,HLP Liquidator 3,hlp_child,backstop,child,2025-11-19,2026-11-29,60,7.0,1000006.254328
+0x2ed5c4484ea3ff8b57d5f2fb152a40d9f2b68308,HLP Liquidator 4,hlp_child,backstop,child,2025-11-19,2026-11-29,58,7.0,1000000.0
+0x010461c14e146ac35fe42271bdc1134ee31c703a,HLP Strategy A,hlp_child,mm,child,2023-05-10,2026-11-29,108,14.0,3158116.288405
+0x31ca8395cf837de08b24da3f660e77761dfb974b,HLP Strategy B,hlp_child,mm,child,2023-05-10,2026-11-29,107,14.0,3025662.383964
+0x469f690213c467c39a23efacfd2816896009d7d8,HLP Strategy X,hlp_child,mm,child,2025-12-24,2026-11-29,54,7.0,100964736.879602
+0xa1b6d8efbcb2fb750a84dbc05649fa4968034f04,PF1,seed,directional,normal,2025-06-18,2026-11-29,78,7.0,509158.613938
+0x8fc7c0442e582bca195978c5a4fdec2e7c5bb0f7,Elsewhere,seed,directional,normal,2024-07-10,2026-11-29,74,14.0,864987.265215
+0x3005fade4c0df5e1cd187d7062da359416f0eb8e,Delta_01,seed,directional,normal,2024-08-28,2026-11-29,63,14.0,676960.151085
+0x5661a070eb13c7c55ac3210b2447d4bea426cbf5,+convexity,seed,directional,normal,2025-08-27,2026-11-29,69,7.0,1464400.118097
+0xa844d7ac9fa3424c4fd38a25baa23e460ec3e802,69 Jump Street,seed,directional,normal,2025-01-22,2026-11-29,99,7.0,212690.339801
+0x1e37a337ed460039d1b15bd3bc489de789768d5e,Growi HF,seed,directional,normal,2024-07-10,2026-11-29,71,14.0,10379571.57365
+0xda51323fe9800c8365646ad5c7ade0dd17fdc167,Citadel,seed,directional,normal,2023-11-22,2026-11-29,89,14.0,685061.945732
+0xa6a34f0bf2ccea9a1ddf9e9a973f17c498dc5e40,FC Genesis - Quantum,seed,directional,normal,2025-09-17,2026-11-29,66,7.0,1943399.120907
+0x73ce82fb75868af2a687e9889fcf058dd1cf8ce9,Long LINK Short XRP,seed,directional,normal,2025-07-23,2026-11-29,77,7.0,2354585.740484
+0x5a733b25a17dc0f26b862ca9e32b439801b1a8c7,Hyperliquidity Trader (HLT),seed,directional,normal,2023-09-06,2026-11-29,104,14.0,252504.812696
+0xd6e56265890b76413d1d527eb9b75e334c0c5b42,[ Systemic Strategies ] HyperGrowth,filler,directional,normal,2025-09-03,2026-11-29,68,7.0,7082776.904982
+0x07fd993f0fa3a185f7207adccd29f7a87404689d,[ Systemic Strategies ] L/S Grids,filler,directional,normal,2025-01-29,2026-11-29,98,7.0,5546965.815551
+0x654016a8c9fcf0c4cb7ed6078aba21f7f399f7b7,BredoStrategy,filler,directional,normal,2026-02-18,2026-11-29,49,7.0,3487337.189109
+0xac26cf5f3c46b5e102048c65b977d2551b72a9c7,Long HYPE & BTC | Short Garbage,filler,directional,normal,2025-04-09,2026-11-29,88,7.0,2858239.812968
+0x780825f3f0ad6799e304fb843387934c1fa06e70,AILAB TEST ULTRA,filler,directional,normal,2025-12-31,2026-11-29,55,7.0,2797823.614445
+0xb1505ad1a4c7755e0eb236aa2f4327bfc3474768,Bitcoin Moving Average Long/Short,filler,directional,normal,2025-10-08,2026-11-29,63,7.0,2417519.047284
+0x115849ce84370f25cadcf0d348510d73837e1aa5,Orbit Value Strategies,filler,directional,normal,2025-12-17,2026-11-29,55,7.0,1449043.089406
+0xc179e03922afe8fa9533d3f896338b9fb87ce0c8,drkmttr,filler,mm,normal,2025-12-10,2026-11-29,61,7.0,1330041.591361
+0x49a648936441b22f28f069d3c088928682b277ae,Black Ops,filler,directional,normal,2026-01-07,2026-11-29,52,7.0,1004158.885595

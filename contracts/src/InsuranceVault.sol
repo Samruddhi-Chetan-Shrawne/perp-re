@@ -9,10 +9,10 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {INavOracle} from "./INavOracle.sol";
 
-/// @title TrancheShare
-/// @notice Share token for one tranche of an InsuranceVault. Only the vault can mint and burn.
+/// @title PoolShare
+/// @notice Share token of an InsuranceVault's underwriting pool. Only the vault can mint and burn.
 /// @dev Uses the underlying token's decimals so the first deposit mints shares 1:1.
-contract TrancheShare is ERC20 {
+contract PoolShare is ERC20 {
     address public immutable vault;
     uint8 private immutable _decimals;
 
@@ -53,39 +53,38 @@ contract TrancheShare is ERC20 {
 }
 
 /// @title InsuranceVault
-/// @notice Two-tranche USDC pool selling 28-day drawdown cover on Hyperliquid vaults.
+/// @notice Single-pool USDC underwriter selling 28-day drawdown cover on Hyperliquid vaults.
 ///         Cover is a 10%-25% layer: drawdown below 10% pays nothing, each point of drawdown
 ///         between 10% and 25% pays 1% of notional, the payout is capped at 15% of notional.
-/// @dev Parameters come from pricing/README.md and pricing/notebooks/03_layer_pricing.ipynb.
-///      Solvency: every policy reserves its maximum payout at purchase, first against junior's free
-///      capital, the rest against senior's. Settlement pays from those reserves (junior first), so
-///      juniorPool >= outstandingJuniorExposure and seniorPool >= outstandingSeniorExposure always hold.
-///      Pools are internal accounting; USDC sent directly to this contract is not credited to anyone.
+/// @dev Pricing parameters come from pricing/notebooks/06_tiered_pricing.ipynb (Tier A).
+///      Capital accounting: `pool` is free capital. Buying a policy moves its maximum payout from `pool` into
+///      `outstandingExposure`; settlement pays the holder from that reservation and returns the rest to `pool`.
+///      So the contract's USDC balance == pool + outstandingExposure, and a written policy is always fully backed.
+///      Shares are priced on totalAssets() = pool + outstandingExposure; withdrawals are limited to `pool`.
+///      USDC sent directly to this contract is not credited to anyone.
 contract InsuranceVault is Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     // ------------------------------------------------------------------
-    // Pricing parameters (pricing/README.md, notebook 03 config cell)
+    // Pricing parameters
     // ------------------------------------------------------------------
 
     uint256 public constant BPS = 10_000;
-    /// @notice Layer attachment: 10% drawdown (ATTACH = 0.10).
+    /// @notice Layer attachment: 10% drawdown.
     uint256 public constant ATTACHMENT_BPS = 1000;
-    /// @notice Layer exhaustion: 25% drawdown (EXHAUST = 0.25).
+    /// @notice Layer exhaustion: 25% drawdown.
     uint256 public constant LIMIT_BPS = 2500;
-    /// @notice Maximum payout per period, fraction of notional (LIMIT = 0.15).
+    /// @notice Maximum payout per period, fraction of notional (15%).
     uint256 public constant MAX_PAYOUT_BPS = LIMIT_BPS - ATTACHMENT_BPS;
-    /// @notice Protocol share of gross premium (PROTOCOL_FEE = 0.10).
+    /// @notice Protocol share of gross premium (10%); the other 90% goes to the pool.
     uint256 public constant PROTOCOL_FEE_BPS = 1000;
-    /// @notice Junior share of the pool's net premium (JUNIOR_PREMIUM_SHARE = 0.70).
-    uint256 public constant JUNIOR_PREMIUM_BPS = 7000;
-    /// @notice Premium floor, fraction of notional PER YEAR (MIN_PREMIUM_RATE = 0.01).
-    uint256 public constant MIN_PREMIUM_BPS = 100;
-    /// @notice Premium cap (decline threshold), fraction of notional PER YEAR (MAX_PREMIUM_RATE = 0.25).
+    /// @notice Premium floor, fraction of notional PER YEAR (3%).
+    uint256 public constant MIN_PREMIUM_BPS = 300;
+    /// @notice Premium cap (decline threshold), fraction of notional PER YEAR (25%).
     uint256 public constant MAX_PREMIUM_BPS = 2500;
-    /// @notice Policy period = drawdown window (WINDOW_DAYS = 28).
+    /// @notice Policy period = drawdown window (28 days).
     uint256 public constant PERIOD_LENGTH = 28 days;
-    /// @notice 28-day periods per year (PERIODS_PER_YEAR = 13); converts the annual premium bounds to per period.
+    /// @notice 28-day periods per year; converts the annual premium bounds to per period.
     uint256 public constant PERIODS_PER_YEAR = 13;
 
     // ------------------------------------------------------------------
@@ -103,39 +102,28 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
         uint256 peakAtStart;
     }
 
-    /// @notice Maximum payout of a live policy reserved against each tranche.
-    struct Reservation {
-        uint256 junior;
-        uint256 senior;
-    }
-
     IERC20 public immutable usdc;
-    TrancheShare public immutable juniorShares;
-    TrancheShare public immutable seniorShares;
+    PoolShare public immutable shares;
 
     INavOracle public oracle;
     address public protocolFeeRecipient;
 
-    uint256 public juniorPool;
-    uint256 public seniorPool;
-    uint256 public outstandingJuniorExposure;
-    uint256 public outstandingSeniorExposure;
+    /// @notice Free capital: deposits and net premiums not reserved against a live policy.
+    uint256 public pool;
+    /// @notice Sum of the reservations of unsettled policies (each = its maximum payout).
+    uint256 public outstandingExposure;
 
     mapping(uint256 => Policy) public policies;
-    mapping(uint256 => Reservation) public reservations;
+    /// @notice Capital reserved for each policy at purchase; released at settlement.
+    mapping(uint256 => uint256) public reservations;
     uint256 public nextPolicyId;
 
     // ------------------------------------------------------------------
     // Events and errors
     // ------------------------------------------------------------------
 
-    enum Tranche {
-        Junior,
-        Senior
-    }
-
-    event Deposit(address indexed account, Tranche indexed tranche, uint256 assets, uint256 shares);
-    event Withdraw(address indexed account, Tranche indexed tranche, uint256 assets, uint256 shares);
+    event Deposit(address indexed account, uint256 assets, uint256 shares);
+    event Withdraw(address indexed account, uint256 assets, uint256 shares);
     event PolicyBought(
         uint256 indexed policyId,
         address indexed holder,
@@ -144,13 +132,12 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
         uint256 premium,
         uint256 periodEnd,
         uint256 protocolFee,
-        uint256 juniorPremium,
-        uint256 seniorPremium
+        uint256 poolPremium
     );
     event PolicySettled(
         uint256 indexed policyId, uint256 peakNav, uint256 navAtEnd, uint256 drawdownBps, uint256 payout
     );
-    event Payout(uint256 indexed policyId, address indexed holder, uint256 juniorPaid, uint256 seniorPaid);
+    event Payout(uint256 indexed policyId, address indexed holder, uint256 amount);
     event OracleUpdated(address indexed oracle);
     event ProtocolFeeRecipientUpdated(address indexed recipient);
 
@@ -160,7 +147,7 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
     error PremiumBelowMinimum(uint256 premium, uint256 minimum);
     error PremiumAboveMaximum(uint256 premium, uint256 maximum);
     error InsufficientCapacity(uint256 required, uint256 available);
-    error ExposureBacked(uint256 poolAfter, uint256 exposure);
+    error ExposureBacked(uint256 assetsAfter, uint256 exposure);
     error InvalidNav();
     error UnknownPolicy(uint256 policyId);
     error AlreadySettled(uint256 policyId);
@@ -181,9 +168,7 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
         usdc = usdc_;
         oracle = oracle_;
         protocolFeeRecipient = feeRecipient_;
-        uint8 dec = ERC20(address(usdc_)).decimals();
-        juniorShares = new TrancheShare("perp-re junior", "preJ", dec);
-        seniorShares = new TrancheShare("perp-re senior", "preS", dec);
+        shares = new PoolShare("perp-re share", "preRe", ERC20(address(usdc_)).decimals());
     }
 
     /// @notice Replace the NAV oracle. Applies to settlement of policies already written.
@@ -207,53 +192,29 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
     // Underwriter capital
     // ------------------------------------------------------------------
 
-    /// @notice Deposit USDC into the junior (first-loss) tranche.
+    /// @notice Deposit USDC into the underwriting pool.
     /// @param amount USDC amount; caller must have approved this contract.
-    /// @return shares preJ minted.
-    function depositJunior(uint256 amount) external nonReentrant returns (uint256 shares) {
-        shares = _previewDeposit(amount, juniorShares.totalSupply(), juniorPool);
-        juniorPool += amount;
-        emit Deposit(msg.sender, Tranche.Junior, amount, shares);
+    /// @return minted preRe minted, priced on totalAssets().
+    function deposit(uint256 amount) external nonReentrant returns (uint256 minted) {
+        minted = _previewDeposit(amount, shares.totalSupply(), totalAssets());
+        pool += amount;
+        emit Deposit(msg.sender, amount, minted);
         usdc.safeTransferFrom(msg.sender, address(this), amount);
-        juniorShares.mint(msg.sender, shares);
+        shares.mint(msg.sender, minted);
     }
 
-    /// @notice Deposit USDC into the senior tranche.
-    /// @param amount USDC amount; caller must have approved this contract.
-    /// @return shares preS minted.
-    function depositSenior(uint256 amount) external nonReentrant returns (uint256 shares) {
-        shares = _previewDeposit(amount, seniorShares.totalSupply(), seniorPool);
-        seniorPool += amount;
-        emit Deposit(msg.sender, Tranche.Senior, amount, shares);
-        usdc.safeTransferFrom(msg.sender, address(this), amount);
-        seniorShares.mint(msg.sender, shares);
-    }
-
-    /// @notice Burn preJ for a pro-rata share of juniorPool.
-    /// @dev Reverts if the remaining juniorPool would not cover outstandingJuniorExposure.
-    /// @param shares preJ to burn.
+    /// @notice Burn preRe for a pro-rata share of totalAssets().
+    /// @dev Reverts if the payment exceeds free capital, i.e. if the remaining assets would not cover
+    ///      outstandingExposure.
+    /// @param shareAmount preRe to burn.
     /// @return assets USDC paid out.
-    function withdrawJunior(uint256 shares) external nonReentrant returns (uint256 assets) {
-        assets = _previewWithdraw(shares, juniorShares.totalSupply(), juniorPool);
-        uint256 poolAfter = juniorPool - assets;
-        if (poolAfter < outstandingJuniorExposure) revert ExposureBacked(poolAfter, outstandingJuniorExposure);
-        juniorPool = poolAfter;
-        emit Withdraw(msg.sender, Tranche.Junior, assets, shares);
-        juniorShares.burn(msg.sender, shares);
-        usdc.safeTransfer(msg.sender, assets);
-    }
-
-    /// @notice Burn preS for a pro-rata share of seniorPool.
-    /// @dev Reverts if the remaining seniorPool would not cover outstandingSeniorExposure.
-    /// @param shares preS to burn.
-    /// @return assets USDC paid out.
-    function withdrawSenior(uint256 shares) external nonReentrant returns (uint256 assets) {
-        assets = _previewWithdraw(shares, seniorShares.totalSupply(), seniorPool);
-        uint256 poolAfter = seniorPool - assets;
-        if (poolAfter < outstandingSeniorExposure) revert ExposureBacked(poolAfter, outstandingSeniorExposure);
-        seniorPool = poolAfter;
-        emit Withdraw(msg.sender, Tranche.Senior, assets, shares);
-        seniorShares.burn(msg.sender, shares);
+    function withdraw(uint256 shareAmount) external nonReentrant returns (uint256 assets) {
+        uint256 total = totalAssets();
+        assets = _previewWithdraw(shareAmount, shares.totalSupply(), total);
+        if (assets > pool) revert ExposureBacked(total - assets, outstandingExposure);
+        pool -= assets;
+        emit Withdraw(msg.sender, assets, shareAmount);
+        shares.burn(msg.sender, shareAmount);
         usdc.safeTransfer(msg.sender, assets);
     }
 
@@ -264,7 +225,7 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
     /// @notice Buy one 28-day period of 10%-25% drawdown cover on `vault`, starting now.
     /// @dev Premium bounds are annual rates applied per period:
     ///      notional * MIN_PREMIUM_BPS / (BPS * 13) <= premium <= notional * MAX_PREMIUM_BPS / (BPS * 13).
-    ///      Reverts if the pools cannot reserve the full maximum payout.
+    ///      Reverts if free capital (including this premium's pool share) cannot reserve the full maximum payout.
     /// @param vault Insured Hyperliquid vault.
     /// @param notional Covered amount in USDC units.
     /// @param premium USDC premium for the period; caller must have approved this contract.
@@ -281,7 +242,10 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
         uint256 navStart = oracle.getNav(vault, block.timestamp);
         if (navStart == 0) revert InvalidNav();
 
-        (uint256 fee, uint256 juniorPremium, uint256 seniorPremium) = _creditPremium(premium);
+        uint256 fee = premium * PROTOCOL_FEE_BPS / BPS;
+        uint256 poolPremium = premium - fee;
+        pool += poolPremium;
+
         policyId = nextPolicyId++;
         _reserve(policyId, notional);
 
@@ -297,7 +261,7 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
             peakAtStart: navStart
         });
 
-        emit PolicyBought(policyId, msg.sender, vault, notional, premium, periodEnd, fee, juniorPremium, seniorPremium);
+        emit PolicyBought(policyId, msg.sender, vault, notional, premium, periodEnd, fee, poolPremium);
 
         usdc.safeTransferFrom(msg.sender, address(this), premium);
         if (fee > 0) usdc.safeTransfer(protocolFeeRecipient, fee);
@@ -306,7 +270,7 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
     /// @notice Settle a policy after its period ends. Anyone may call; any payout goes to the holder.
     /// @dev drawdown = (peak - navAtEnd) / peak, with peak = max(peakAtStart, oracle peak over the period).
     ///      layerLoss = clamp(drawdown - ATTACHMENT_BPS, 0, MAX_PAYOUT_BPS); payout = notional * layerLoss.
-    ///      Paid from the policy's junior reservation first, then its senior reservation.
+    ///      The payout comes from the policy's reservation; the unused remainder returns to the pool.
     /// @param policyId Policy to settle.
     /// @return payout USDC paid to the holder.
     function settlePolicy(uint256 policyId) external nonReentrant returns (uint256 payout) {
@@ -322,17 +286,13 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
         uint256 ddBps = navEnd >= peak ? 0 : (peak - navEnd) * BPS / peak;
         payout = p.notional * layerLossBps(ddBps) / BPS;
 
-        Reservation memory r = reservations[policyId];
-        uint256 juniorPaid = Math.min(payout, r.junior);
-        uint256 seniorPaid = payout - juniorPaid; // <= r.senior since payout <= r.junior + r.senior
-        outstandingJuniorExposure -= r.junior;
-        outstandingSeniorExposure -= r.senior;
-        juniorPool -= juniorPaid;
-        seniorPool -= seniorPaid;
+        uint256 reserved = reservations[policyId]; // == notional * MAX_PAYOUT_BPS / BPS >= payout
+        outstandingExposure -= reserved;
+        pool += reserved - payout;
 
         emit PolicySettled(policyId, peak, navEnd, ddBps, payout);
         if (payout > 0) {
-            emit Payout(policyId, p.holder, juniorPaid, seniorPaid);
+            emit Payout(policyId, p.holder, payout);
             usdc.safeTransfer(p.holder, payout);
         }
     }
@@ -340,6 +300,12 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
     // ------------------------------------------------------------------
     // Views
     // ------------------------------------------------------------------
+
+    /// @notice Underwriters' total claim: free capital plus capital reserved against live policies.
+    /// @return pool + outstandingExposure.
+    function totalAssets() public view returns (uint256) {
+        return pool + outstandingExposure;
+    }
 
     /// @notice Layer loss for a drawdown: min(max(dd - ATTACHMENT_BPS, 0), MAX_PAYOUT_BPS).
     /// @param drawdownBps Drawdown in basis points.
@@ -358,32 +324,18 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
         maxPremium = notional * MAX_PREMIUM_BPS / (PERIODS_PER_YEAR * BPS);
     }
 
-    /// @notice preJ that a junior deposit of `amount` would mint now.
+    /// @notice preRe that a deposit of `amount` would mint now.
     /// @param amount USDC amount.
     /// @return Shares.
-    function previewDepositJunior(uint256 amount) external view returns (uint256) {
-        return _previewDeposit(amount, juniorShares.totalSupply(), juniorPool);
+    function previewDeposit(uint256 amount) external view returns (uint256) {
+        return _previewDeposit(amount, shares.totalSupply(), totalAssets());
     }
 
-    /// @notice preS that a senior deposit of `amount` would mint now.
-    /// @param amount USDC amount.
-    /// @return Shares.
-    function previewDepositSenior(uint256 amount) external view returns (uint256) {
-        return _previewDeposit(amount, seniorShares.totalSupply(), seniorPool);
-    }
-
-    /// @notice USDC that burning `shares` preJ would pay now (ignores the exposure check).
-    /// @param shares preJ amount.
+    /// @notice USDC that burning `shareAmount` preRe would pay now (ignores the free-capital check).
+    /// @param shareAmount preRe amount.
     /// @return Assets.
-    function previewWithdrawJunior(uint256 shares) external view returns (uint256) {
-        return _previewWithdraw(shares, juniorShares.totalSupply(), juniorPool);
-    }
-
-    /// @notice USDC that burning `shares` preS would pay now (ignores the exposure check).
-    /// @param shares preS amount.
-    /// @return Assets.
-    function previewWithdrawSenior(uint256 shares) external view returns (uint256) {
-        return _previewWithdraw(shares, seniorShares.totalSupply(), seniorPool);
+    function previewWithdraw(uint256 shareAmount) external view returns (uint256) {
+        return _previewWithdraw(shareAmount, shares.totalSupply(), totalAssets());
     }
 
     // ------------------------------------------------------------------
@@ -401,46 +353,28 @@ contract InsuranceVault is Ownable2Step, ReentrancyGuard {
         }
     }
 
-    /// @dev Splits the premium: PROTOCOL_FEE_BPS to the recipient, JUNIOR_PREMIUM_BPS of the rest to junior,
-    ///      the remainder to senior. Credits the pools; the fee transfer happens in buyPolicy.
-    function _creditPremium(uint256 premium)
-        private
-        returns (uint256 fee, uint256 juniorPremium, uint256 seniorPremium)
-    {
-        fee = premium * PROTOCOL_FEE_BPS / BPS;
-        uint256 net = premium - fee;
-        juniorPremium = net * JUNIOR_PREMIUM_BPS / BPS;
-        seniorPremium = net - juniorPremium;
-        juniorPool += juniorPremium;
-        seniorPool += seniorPremium;
-    }
-
-    /// @dev Reserves the policy's maximum payout against junior's free capital first, then senior's.
+    /// @dev Moves the policy's maximum payout from free capital into its reservation.
     function _reserve(uint256 policyId, uint256 notional) private {
         uint256 maxPayout = notional * MAX_PAYOUT_BPS / BPS;
-        uint256 juniorFree = juniorPool - outstandingJuniorExposure;
-        uint256 juniorReserve = Math.min(maxPayout, juniorFree);
-        uint256 seniorReserve = maxPayout - juniorReserve;
-        uint256 seniorFree = seniorPool - outstandingSeniorExposure;
-        if (seniorReserve > seniorFree) revert InsufficientCapacity(maxPayout, juniorFree + seniorFree);
-        outstandingJuniorExposure += juniorReserve;
-        outstandingSeniorExposure += seniorReserve;
-        reservations[policyId] = Reservation(juniorReserve, seniorReserve);
+        if (maxPayout > pool) revert InsufficientCapacity(maxPayout, pool);
+        pool -= maxPayout;
+        outstandingExposure += maxPayout;
+        reservations[policyId] = maxPayout;
     }
 
-    /// @dev shares = amount * (supply + 1) / (pool + 1), rounded down. The +1 offsets make the first deposit
-    ///      1:1 and keep deposits possible after a tranche has been wiped out (pool == 0, supply > 0), where
-    ///      a plain supply / pool ratio would divide by zero. Otherwise this equals supply / pool to within
+    /// @dev shares = amount * (supply + 1) / (assets + 1), rounded down. The +1 offsets make the first deposit
+    ///      1:1 and keep deposits possible after the pool has been wiped out (assets == 0, supply > 0), where
+    ///      a plain supply / assets ratio would divide by zero. Otherwise this equals supply / assets to within
     ///      one share unit.
-    function _previewDeposit(uint256 amount, uint256 supply, uint256 pool) private pure returns (uint256 shares) {
+    function _previewDeposit(uint256 amount, uint256 supply, uint256 assets) private pure returns (uint256 minted) {
         if (amount == 0) revert ZeroAmount();
-        shares = Math.mulDiv(amount, supply + 1, pool + 1);
-        if (shares == 0) revert ZeroShares();
+        minted = Math.mulDiv(amount, supply + 1, assets + 1);
+        if (minted == 0) revert ZeroShares();
     }
 
-    /// @dev assets = shares * pool / supply, rounded down.
-    function _previewWithdraw(uint256 shares, uint256 supply, uint256 pool) private pure returns (uint256) {
-        if (shares == 0) revert ZeroAmount();
-        return Math.mulDiv(shares, pool, supply);
+    /// @dev assets = shares * totalAssets / supply, rounded down.
+    function _previewWithdraw(uint256 shareAmount, uint256 supply, uint256 assets) private pure returns (uint256) {
+        if (shareAmount == 0) revert ZeroAmount();
+        return Math.mulDiv(shareAmount, assets, supply);
     }
 }

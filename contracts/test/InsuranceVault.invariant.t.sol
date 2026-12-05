@@ -48,44 +48,23 @@ contract Handler is Test {
         return actors[seed % actors.length];
     }
 
-    function depositJunior(uint256 seed, uint256 amount) external {
-        amount = bound(amount, 1, 5_000_000 * USDC);
-        address a = _actor(seed);
-        usdc.mint(a, amount);
-        vm.prank(a);
-        try iv.depositJunior(amount) {
-            totalDeposited += amount;
-        } catch {}
-    }
-
-    function depositSenior(uint256 seed, uint256 amount) external {
+    function deposit(uint256 seed, uint256 amount) external {
         amount = bound(amount, 1, 20_000_000 * USDC);
         address a = _actor(seed);
         usdc.mint(a, amount);
         vm.prank(a);
-        try iv.depositSenior(amount) {
+        try iv.deposit(amount) {
             totalDeposited += amount;
         } catch {}
     }
 
-    function withdrawJunior(uint256 seed, uint256 shares) external {
+    function withdraw(uint256 seed, uint256 shares) external {
         address a = _actor(seed);
-        uint256 bal = iv.juniorShares().balanceOf(a);
+        uint256 bal = iv.shares().balanceOf(a);
         if (bal == 0) return;
         shares = bound(shares, 1, bal);
         vm.prank(a);
-        try iv.withdrawJunior(shares) returns (uint256 out) {
-            totalWithdrawn += out;
-        } catch {}
-    }
-
-    function withdrawSenior(uint256 seed, uint256 shares) external {
-        address a = _actor(seed);
-        uint256 bal = iv.seniorShares().balanceOf(a);
-        if (bal == 0) return;
-        shares = bound(shares, 1, bal);
-        vm.prank(a);
-        try iv.withdrawSenior(shares) returns (uint256 out) {
+        try iv.withdraw(shares) returns (uint256 out) {
             totalWithdrawn += out;
         } catch {}
     }
@@ -150,45 +129,32 @@ contract InsuranceVaultInvariantTest is Test {
         targetContract(address(handler));
     }
 
-    /// @dev Spec invariant: pools + claims paid >= deposits - withdrawals - protocol fees.
-    ///      ("outstandingPayouts" is read as claims already paid out of the pools.)
+    /// @dev Single-pool conservation: every USDC that came in (deposits, premiums) and has not been withdrawn
+    ///      is either free in the pool, reserved against a live policy, paid to the protocol, or paid to a holder.
     function invariant_capitalConservation() public view {
-        int256 lhs = int256(iv.juniorPool() + iv.seniorPool() + handler.totalPaidOut());
-        int256 rhs = int256(handler.totalDeposited()) - int256(handler.totalWithdrawn())
-            - int256(handler.totalProtocolFeePaid());
-        assertGe(lhs, rhs);
-    }
-
-    /// @dev Exact form: every USDC in (deposits, premiums) is in a pool or went out (withdrawal, fee, claim).
-    function invariant_exactAccounting() public view {
         assertEq(
-            iv.juniorPool() + iv.seniorPool() + handler.totalWithdrawn() + handler.totalProtocolFeePaid()
-                + handler.totalPaidOut(),
-            handler.totalDeposited() + handler.totalPremiums()
+            iv.pool() + iv.outstandingExposure() + handler.totalProtocolFeePaid() + handler.totalPaidOut(),
+            handler.totalDeposited() + handler.totalPremiums() - handler.totalWithdrawn()
         );
     }
 
-    function invariant_balanceBacksPools() public view {
-        assertEq(usdc.balanceOf(address(iv)), iv.juniorPool() + iv.seniorPool());
+    /// @dev The contract holds exactly the free pool plus the reservations; nothing is lost or created.
+    function invariant_balanceBacksPoolAndReservations() public view {
+        assertEq(usdc.balanceOf(address(iv)), iv.pool() + iv.outstandingExposure());
     }
 
-    function invariant_poolsBackExposure() public view {
-        assertGe(iv.juniorPool(), iv.outstandingJuniorExposure());
-        assertGe(iv.seniorPool(), iv.outstandingSeniorExposure());
-    }
-
-    function invariant_exposureMatchesOpenPolicies() public view {
-        uint256 j;
-        uint256 s;
+    /// @dev outstandingExposure is the sum of open reservations, and each open policy reserves its full maximum
+    ///      payout, so no written policy is ever under-backed.
+    function invariant_reservationsBackOpenPolicies() public view {
+        uint256 sum;
         uint256 n = iv.nextPolicyId();
         for (uint256 id; id < n; ++id) {
-            (,,,,,, bool settled,) = iv.policies(id);
+            (,, uint256 notional,,,, bool settled,) = iv.policies(id);
             if (settled) continue;
-            (uint256 rj, uint256 rs) = iv.reservations(id);
-            j += rj;
-            s += rs;
+            uint256 r = iv.reservations(id);
+            assertEq(r, notional * iv.MAX_PAYOUT_BPS() / iv.BPS());
+            sum += r;
         }
-        assertEq(j, iv.outstandingJuniorExposure());
-        assertEq(s, iv.outstandingSeniorExposure());
+        assertEq(sum, iv.outstandingExposure());
     }
 }

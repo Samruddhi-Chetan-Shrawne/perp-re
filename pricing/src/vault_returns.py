@@ -62,3 +62,26 @@ def window_losses(r: pd.Series, days: int = 28) -> pd.Series:
         peak = np.maximum.accumulate(path)
         out[t] = 1 - path[-1] / peak[-1] if peak[-1] > 0 else 1.0
     return pd.Series(out, dtype=float) + 0.0
+
+
+def complete_window_losses(df: pd.DataFrame, days: int) -> pd.Series:
+    """window_losses on Modified Dietz returns, keeping only dates whose full window lies inside the history."""
+    L = window_losses(md_returns(df)["r"], days)
+    return L[L.index - pd.Timedelta(days=days) >= df.index.min()]
+
+
+def period_losses(r: pd.Series, anchor: pd.Timestamp, days: int = 28) -> pd.Series:
+    """Peak-to-trough loss within fixed, non-overlapping periods counted back from `anchor`.
+
+    Period k covers (anchor - (k+1)*days, anchor - k*days] and is labeled by its end date. Each
+    native return is assigned to the period its observation date falls in; the path within the
+    period starts at 1. A return whose observation lands just after a period boundary also spans
+    part of the previous period, so boundaries are accurate only to the native cadence.
+    """
+    bucket = (anchor - r.index).days // days
+    out = {}
+    for b, rb in r.groupby(bucket):
+        path = np.r_[1.0, np.cumprod(1 + rb.values)]
+        peak = np.maximum.accumulate(path)
+        out[anchor - pd.Timedelta(days=days * b)] = 1 - path[-1] / peak[-1] if peak[-1] > 0 else 1.0
+    return (pd.Series(out, dtype=float) + 0.0).sort_index()

@@ -10,6 +10,10 @@ remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
     "forge-std/=lib/forge-std/src/",
 ]
+fs_permissions = [{ access = "read", path = "./script/seed" }]
+
+[rpc_endpoints]
+anvil = "http://127.0.0.1:8545"
 
 [fuzz]
 runs = 512

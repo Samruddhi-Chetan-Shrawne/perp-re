@@ -4,10 +4,6 @@ For each seeded vault, reads pricing/data/daily_nav/<slug>.csv, keeps rows in th
 (by date, counted back from the last row), chains Modified Dietz returns into an index starting at 1.0,
 and writes contracts/script/seed/<slug>.json with 1e18 fixed-point NAVs.
 
-Elsewhere is seeded with a synthetic flat NAV of 1.0 on HLP's dates instead of its real data (demo choice:
-it is a declined vault, and the demo shows no recent stress history for it). Its seed file carries
-"synthetic": true.
-
 Timestamps: each CSV row is the last observation of a UTC day, so it is stamped at 23:59:59 UTC of
 that day. Stamping at 00:00 would let a query earlier that day see the day's closing value.
 
@@ -23,8 +19,7 @@ import pandas as pd
 from narrow_universe import NARROW_VAULTS
 from vault_returns import md_returns
 
-SEED_SLUGS = ["hlp", "pf1", "growi-hf"]
-FLAT_SLUGS = ["elsewhere"]  # synthetic flat 1.0, see module docstring
+SEED_SLUGS = ["hlp", "pf1", "growi-hf", "elsewhere"]
 LOOKBACK_DAYS = 90
 ROOT = Path(__file__).resolve().parents[2]
 DAILY_DIR = ROOT / "pricing" / "data" / "daily_nav"
@@ -47,11 +42,6 @@ def seed_for(slug: str, address: str) -> dict:
     }
 
 
-def flat_seed(slug: str, address: str, like: dict) -> dict:
-    """Flat NAV of exactly 1.0 on the same timestamps as `like`."""
-    return {**like, "vault": address, "slug": slug, "synthetic": True, "navs": [str(10**18)] * len(like["navs"])}
-
-
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     addr = {s: a for s, _, a in NARROW_VAULTS}
@@ -59,11 +49,6 @@ def main() -> None:
         seed = seed_for(slug, addr[slug])
         (OUT_DIR / f"{slug}.json").write_text(json.dumps(seed, indent=2) + "\n")
         print(f"{slug}: {len(seed['navs'])} observations, {seed['firstDate']} to {seed['lastDate']}")
-    template = seed_for(SEED_SLUGS[0], addr[SEED_SLUGS[0]])
-    for slug in FLAT_SLUGS:
-        seed = flat_seed(slug, addr[slug], template)
-        (OUT_DIR / f"{slug}.json").write_text(json.dumps(seed, indent=2) + "\n")
-        print(f"{slug}: {len(seed['navs'])} observations, flat 1.0 (synthetic), {seed['firstDate']} to {seed['lastDate']}")
 
 
 if __name__ == "__main__":

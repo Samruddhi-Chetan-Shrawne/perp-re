@@ -9,7 +9,7 @@ import {InsuranceVault} from "../src/InsuranceVault.sol";
 
 /// @title Deploy
 /// @notice LOCAL ANVIL ONLY. Deploys MockUSDC, MockNavOracle and InsuranceVault, mints demo balances and
-///         seeds the oracle with daily NAV for HLP, PF1 and Growi HF, plus a synthetic flat 1.0 for Elsewhere.
+///         seeds the oracle with daily NAV for HLP, PF1, Growi HF and Elsewhere.
 /// @dev Seed files come from `pricing/src/export_oracle_seed.py` (daily Modified Dietz index, 1e18).
 ///      Run from contracts/: forge script script/Deploy.s.sol --rpc-url anvil --broadcast
 ///      The deployer key defaults to anvil account 0; override with PRIVATE_KEY.

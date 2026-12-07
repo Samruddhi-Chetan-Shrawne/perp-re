@@ -208,7 +208,8 @@ export default function BuyPage() {
           <Row k="Vault" v={vault.name} />
           {declined ? (
             <p className="rounded-lg border border-destructive/40 p-3 text-sm">
-              Not offered. Empirical premium would exceed 25% of notional per year, above our underwriting limit.
+              Not offered. Elsewhere crashed 77% in 2025 and remains outside our underwriting criteria. Empirical
+              premium would exceed 25% of notional per year.
             </p>
           ) : (
             <>

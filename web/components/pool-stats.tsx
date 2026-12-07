@@ -1,12 +1,14 @@
 "use client";
 
 import { useReadContracts } from "wagmi";
+import type { ReactNode } from "react";
+import { Term } from "@/components/term";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { insuranceVault, poolShare } from "@/lib/contracts";
 import { fmtUsdc } from "@/lib/format";
 import { useAllPolicies } from "@/lib/policies";
 
-function Stat({ title, value, note }: { title: string; value: string; note: string }) {
+function Stat({ title, value, note }: { title: ReactNode; value: string; note: string }) {
   return (
     <Card>
       <CardHeader>
@@ -36,13 +38,13 @@ export function PoolStats() {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Stat title="Pool size (USDC)" value={fmtUsdc(totalAssets)} note={`Free capital ${fmtUsdc(freeCapital)}`} />
-      <Stat title="Outstanding coverage (USDC)" value={fmtUsdc(exposure)} note="Sum of reserved maximum payouts" />
+      <Stat title={<><Term term="outstandingCoverage">Outstanding coverage</Term> (USDC)</>} value={fmtUsdc(exposure)} note="Sum of reserved maximum payouts" />
       <Stat
         title="Active policies"
         value={isLoading ? "-" : String(active)}
         note={isLoading ? "Loading" : `${policies.length} written in total`}
       />
-      <Stat title="Shares outstanding (preRe)" value={fmtUsdc(supply)} note="Underwriter pool shares" />
+      <Stat title={<>Shares outstanding (<Term term="preRe">preRe</Term>)</>} value={fmtUsdc(supply)} note="Underwriter pool shares" />
     </div>
   );
 }

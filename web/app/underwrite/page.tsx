@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Term } from "@/components/term";
 import { USDC_DECIMALS, insuranceVault, poolShare, usdc } from "@/lib/contracts";
 import { fmtUsdc } from "@/lib/format";
 import { useTxRunner } from "@/lib/hooks";
@@ -20,7 +21,7 @@ function parseAmount(s: string): bigint | undefined {
   }
 }
 
-function Row({ k, v }: { k: string; v: string }) {
+function Row({ k, v }: { k: React.ReactNode; v: string }) {
   return (
     <div className="flex justify-between gap-4 text-sm">
       <span className="text-muted-foreground">{k}</span>
@@ -118,16 +119,16 @@ export default function UnderwritePage() {
         <CardHeader>
           <CardTitle>Underwriting pool</CardTitle>
           <CardDescription>
-            Deposits earn 90% of every premium and back every policy&apos;s maximum payout. Withdrawals are limited
-            to free capital, the part of the pool not reserved against live policies.
+            Deposits earn 90% of every premium and back every policy&apos;s maximum payout. You can withdraw any
+            part of the pool that is not currently reserved against an active policy.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-2 sm:grid-cols-2">
           <Row k="Pool size (USDC)" v={fmtUsdc(totalAssets)} />
           <Row k="Free capital (USDC)" v={fmtUsdc(freeCapital)} />
-          <Row k="Shares outstanding (preRe)" v={fmtUsdc(supply)} />
-          <Row k="Share price (USDC per preRe)" v={sharePrice} />
-          <Row k="Your preRe balance" v={address ? fmtUsdc(shareBal) : "-"} />
+          <Row k={<>Shares outstanding (<Term term="preRe">preRe</Term>)</>} v={fmtUsdc(supply)} />
+          <Row k={<>Share price (USDC per <Term term="preRe">preRe</Term>)</>} v={sharePrice} />
+          <Row k={<>Your <Term term="preRe">preRe</Term> balance</>} v={address ? fmtUsdc(shareBal) : "-"} />
           <Row k="Its current USDC value" v={address ? fmtUsdc(shareValue as bigint | undefined) : "-"} />
         </CardContent>
       </Card>
@@ -142,7 +143,7 @@ export default function UnderwritePage() {
             <Label htmlFor="deposit">Amount (USDC)</Label>
             <Input id="deposit" inputMode="decimal" value={depositText} onChange={(e) => setDepositText(e.target.value)} />
           </div>
-          <Row k="You receive (preRe)" v={fmtUsdc(depositPreview as bigint | undefined)} />
+          <Row k={<>You receive (<Term term="preRe">preRe</Term>)</>} v={fmtUsdc(depositPreview as bigint | undefined)} />
           <Button
             className="w-full"
             disabled={!address || depositAmt === undefined || deposit.busy}
@@ -156,11 +157,15 @@ export default function UnderwritePage() {
       <Card>
         <CardHeader>
           <CardTitle>Withdraw</CardTitle>
-          <CardDescription>Burn preRe for a pro-rata share of the pool.</CardDescription>
+          <CardDescription>
+            Return <Term term="preRe">preRe</Term> for your proportional share of the pool.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="withdraw">Shares (preRe)</Label>
+            <Label htmlFor="withdraw">
+              <Term term="preRe">Shares (preRe)</Term>
+            </Label>
             <div className="flex gap-2">
               <Input id="withdraw" inputMode="decimal" value={withdrawText} onChange={(e) => setWithdrawText(e.target.value)} />
               <Button
@@ -173,9 +178,9 @@ export default function UnderwritePage() {
             </div>
           </div>
           <Row k="You receive (USDC)" v={fmtUsdc(withdrawPreview as bigint | undefined)} />
-          {withdrawTooLarge && <p className="text-sm text-destructive">More than your preRe balance.</p>}
+          {withdrawTooLarge && <p className="text-sm text-destructive">This is more than your preRe balance.</p>}
           {withdrawOverFree && (
-            <p className="text-sm text-destructive">Exceeds free capital; the rest is reserved against live policies.</p>
+            <p className="text-sm text-destructive">This is more than the free capital. The rest is reserved against active policies.</p>
           )}
           <Button
             className="w-full"

@@ -9,7 +9,7 @@ import {InsuranceVault} from "../src/InsuranceVault.sol";
 
 /// @title Deploy
 /// @notice LOCAL ANVIL ONLY. Deploys MockUSDC, MockNavOracle and InsuranceVault, mints demo balances and
-///         seeds the oracle with daily NAV for HLP and PF1.
+///         seeds the oracle with daily NAV for HLP, PF1 and Growi HF, plus a synthetic flat 1.0 for Elsewhere.
 /// @dev Seed files come from `pricing/src/export_oracle_seed.py` (daily Modified Dietz index, 1e18).
 ///      Run from contracts/: forge script script/Deploy.s.sol --rpc-url anvil --broadcast
 ///      The deployer key defaults to anvil account 0; override with PRIVATE_KEY.
@@ -22,7 +22,7 @@ contract Deploy is Script {
     uint256 internal constant DEPLOYER_MINT = 10_000_000e6;
     uint256 internal constant CAROL_MINT = 1_000_000e6;
 
-    string[2] internal SEEDS = ["hlp", "pf1"];
+    string[4] internal SEEDS = ["hlp", "pf1", "growi-hf", "elsewhere"];
 
     function run() external {
         require(block.chainid == 31337, "Deploy: local anvil only");
@@ -36,7 +36,7 @@ contract Deploy is Script {
         usdc.mint(deployer, DEPLOYER_MINT);
         usdc.mint(CAROL, CAROL_MINT);
 
-        address[2] memory seeded;
+        address[4] memory seeded;
         for (uint256 s = 0; s < SEEDS.length; ++s) {
             seeded[s] = _seed(oracle, SEEDS[s]);
         }
@@ -51,6 +51,8 @@ contract Deploy is Script {
         console2.log(string.concat("NEXT_PUBLIC_POOL_SHARE_ADDRESS=", vm.toString(address(vault.shares()))));
         console2.log(string.concat("NEXT_PUBLIC_HLP_VAULT=", vm.toString(seeded[0])));
         console2.log(string.concat("NEXT_PUBLIC_PF1_VAULT=", vm.toString(seeded[1])));
+        console2.log(string.concat("NEXT_PUBLIC_GROWI_HF_VAULT=", vm.toString(seeded[2])));
+        console2.log(string.concat("NEXT_PUBLIC_ELSEWHERE_VAULT=", vm.toString(seeded[3])));
         console2.log(string.concat("NEXT_PUBLIC_DEPLOYER=", vm.toString(deployer)));
         console2.log(string.concat("NEXT_PUBLIC_CAROL=", vm.toString(CAROL)));
     }

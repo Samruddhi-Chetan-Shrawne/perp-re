@@ -1,10 +1,10 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Address, createTestClient, http, isAddress, parseUnits, publicActions } from "viem";
+import { type Address, createTestClient, formatUnits, http, isAddress, parseUnits, publicActions } from "viem";
 import { toast } from "sonner";
-import { useAccount, usePublicClient } from "wagmi";
+import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,13 +13,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DEPLOYER, INSURED_VAULTS, navOracle } from "@/lib/contracts";
 import { fmtNav, fmtTime } from "@/lib/format";
 import { errorMessage, useChainTime, useTxRunner } from "@/lib/hooks";
+import { useNavHistory } from "@/lib/nav";
+import { Term } from "@/components/term";
 import { localChain } from "@/lib/wagmi";
 
 const DAY = BigInt(86_400);
 const CRASH_TARGET = parseUnits("0.82", 18);
 const CRASH_DAYS = 14;
-
-type Obs = { timestamp: bigint; nav: bigint };
 
 // Anvil time control goes straight to the RPC (evm_increaseTime + evm_mine), not through the wallet.
 const anvilClient = createTestClient({ mode: "anvil", chain: localChain, transport: http(localChain.rpcUrls.default.http[0]) }).extend(
@@ -50,7 +50,6 @@ export default function AdminPage() {
 }
 
 function AdminPanel() {
-  const client = usePublicClient();
   const now = useChainTime();
   const post = useTxRunner();
   const crash = useTxRunner();
@@ -73,30 +72,7 @@ function AdminPanel() {
     }
   }
 
-  // Full observation history per listed vault, from NavSet events (oldest first).
-  const { data: history } = useQuery({
-    queryKey: ["nav-history"],
-    enabled: !!client,
-    queryFn: async () => {
-      const out: Record<string, Obs[]> = {};
-      for (const v of INSURED_VAULTS) {
-        const logs = await client!.getContractEvents({
-          ...navOracle,
-          eventName: "NavSet",
-          args: { vault: v.address },
-          fromBlock: BigInt(0),
-        });
-        // Writing an existing timestamp overwrites it on-chain, so keep the last event per timestamp.
-        const byTs = new Map<string, Obs>();
-        for (const l of logs) {
-          const a = l.args as { timestamp: bigint; nav: bigint };
-          byTs.set(a.timestamp.toString(), { timestamp: a.timestamp, nav: a.nav });
-        }
-        out[v.key] = [...byTs.values()];
-      }
-      return out;
-    },
-  });
+  const { data: history } = useNavHistory();
 
   let value: bigint | undefined;
   try {
@@ -139,7 +115,9 @@ function AdminPanel() {
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>Post a NAV value</CardTitle>
+          <CardTitle>
+            Post a <Term term="nav">NAV</Term> value
+          </CardTitle>
           <CardDescription>
             Timestamps must not be earlier than the vault&apos;s latest observation. Chain time: {fmtTime(now)} (
             {now?.toString() ?? "-"})
@@ -167,7 +145,9 @@ function AdminPanel() {
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="value">NAV (decimal, e.g. 0.95)</Label>
+            <Label htmlFor="value">
+              <Term term="nav">NAV</Term> (decimal, e.g. 0.95)
+            </Label>
             <Input id="value" inputMode="decimal" value={valueText} onChange={(e) => setValueText(e.target.value)} />
           </div>
           <Button className="w-full" disabled={!validPost || post.busy} onClick={postNav}>
@@ -199,7 +179,9 @@ function AdminPanel() {
           <CardTitle>Simulate crash</CardTitle>
           <CardDescription>
             Posts {CRASH_DAYS} daily HLP observations falling in equal steps from the latest value (
-            {fmtNav(hlpLast?.nav)}) to 0.820000. Each step is a separate transaction.
+            {fmtNav(hlpLast?.nav)}) to 0.820000, a <Term term="drawdown">drawdown</Term> of{" "}
+            {hlpLast ? `${((1 - 0.82 / Number(formatUnits(hlpLast.nav, 18))) * 100).toFixed(1)}%` : "-"} from that value.
+            Each step is a separate transaction.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -212,7 +194,9 @@ function AdminPanel() {
       {INSURED_VAULTS.map((v) => (
         <Card key={v.key}>
           <CardHeader>
-            <CardTitle>{v.name}: last 5 NAV values</CardTitle>
+            <CardTitle>
+              {v.name}: last 5 <Term term="nav">NAV</Term> values
+            </CardTitle>
             <CardDescription>{history ? `${history[v.key].length} observations in total` : "Loading"}</CardDescription>
           </CardHeader>
           <CardContent>

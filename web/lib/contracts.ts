@@ -37,12 +37,17 @@ export const usdc: ContractRef = {
 
 export const DEPLOYER = requireAddress("NEXT_PUBLIC_DEPLOYER", process.env.NEXT_PUBLIC_DEPLOYER);
 
-/** Insurable Hyperliquid vaults. `annualRateBps` is the quoted annual premium rate. */
-export type InsuredVault = { key: string; name: string; address: Address; annualRateBps: bigint };
+/**
+ * Listed Hyperliquid vaults. `annualRateBps` is the quoted annual premium rate (pricing/README.md);
+ * null means the vault is declined: its empirical premium exceeds the 25% cap.
+ */
+export type InsuredVault = { key: string; name: string; address: Address; annualRateBps: bigint | null };
 
 export const INSURED_VAULTS: InsuredVault[] = [
   { key: "hlp", name: "HLP", address: requireAddress("NEXT_PUBLIC_HLP_VAULT", process.env.NEXT_PUBLIC_HLP_VAULT), annualRateBps: BigInt(300) },
   { key: "pf1", name: "PF1", address: requireAddress("NEXT_PUBLIC_PF1_VAULT", process.env.NEXT_PUBLIC_PF1_VAULT), annualRateBps: BigInt(300) },
+  { key: "growi-hf", name: "Growi HF", address: requireAddress("NEXT_PUBLIC_GROWI_HF_VAULT", process.env.NEXT_PUBLIC_GROWI_HF_VAULT), annualRateBps: BigInt(700) },
+  { key: "elsewhere", name: "Elsewhere", address: requireAddress("NEXT_PUBLIC_ELSEWHERE_VAULT", process.env.NEXT_PUBLIC_ELSEWHERE_VAULT), annualRateBps: null },
 ];
 
 export function vaultName(address: Address): string {

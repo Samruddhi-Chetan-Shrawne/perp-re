@@ -8,6 +8,7 @@ import { ThemeProvider, useTheme } from "next-themes";
 import type { ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { localChain, wagmiConfig } from "@/lib/wagmi";
 
 let browserQueryClient: QueryClient | undefined;
@@ -34,8 +35,10 @@ export function Providers({ children }: { children: ReactNode }) {
       <WagmiProvider config={wagmiConfig}>
         <QueryClientProvider client={getQueryClient()}>
           <ThemedRainbowKit>
-            {children}
-            <Toaster richColors position="bottom-right" />
+            <TooltipProvider delay={150}>
+              {children}
+              <Toaster richColors position="bottom-right" />
+            </TooltipProvider>
           </ThemedRainbowKit>
         </QueryClientProvider>
       </WagmiProvider>

@@ -15,14 +15,14 @@ import { fmtNav, fmtTime } from "@/lib/format";
 import { errorMessage, useChainTime, useTxRunner } from "@/lib/hooks";
 import { useNavHistory } from "@/lib/nav";
 import { Term } from "@/components/term";
-import { localChain } from "@/lib/wagmi";
+import { appChain, isLocalChain } from "@/lib/wagmi";
 
 const DAY = BigInt(86_400);
 const CRASH_TARGET = parseUnits("0.82", 18);
 const CRASH_DAYS = 14;
 
 // Anvil time control goes straight to the RPC (evm_increaseTime + evm_mine), not through the wallet.
-const anvilClient = createTestClient({ mode: "anvil", chain: localChain, transport: http(localChain.rpcUrls.default.http[0]) }).extend(
+const anvilClient = createTestClient({ mode: "anvil", chain: appChain, transport: http(appChain.rpcUrls.default.http[0]) }).extend(
   publicActions,
 );
 
@@ -156,23 +156,25 @@ function AdminPanel() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Chain time</CardTitle>
-          <CardDescription>
-            Local anvil only. Moves the chain clock forward and mines a block, e.g. to let policies reach their period
-            end. Current: {fmtTime(now)}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex gap-3">
-          <Button variant="outline" disabled={advancing !== null} onClick={() => advance("1 day", 86_400)}>
-            {advancing === "1 day" ? "Advancing" : "Advance 1 day"}
-          </Button>
-          <Button disabled={advancing !== null} onClick={() => advance("28 days", 2_419_200)}>
-            {advancing === "28 days" ? "Advancing" : "Advance 28 days"}
-          </Button>
-        </CardContent>
-      </Card>
+      {isLocalChain && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Chain time</CardTitle>
+            <CardDescription>
+              Local anvil only. Moves the chain clock forward and mines a block, e.g. to let policies reach their period
+              end. Current: {fmtTime(now)}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex gap-3">
+            <Button variant="outline" disabled={advancing !== null} onClick={() => advance("1 day", 86_400)}>
+              {advancing === "1 day" ? "Advancing" : "Advance 1 day"}
+            </Button>
+            <Button disabled={advancing !== null} onClick={() => advance("28 days", 2_419_200)}>
+              {advancing === "28 days" ? "Advancing" : "Advance 28 days"}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

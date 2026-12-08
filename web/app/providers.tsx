@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { localChain, wagmiConfig } from "@/lib/wagmi";
+import { appChain, wagmiConfig } from "@/lib/wagmi";
 
 let browserQueryClient: QueryClient | undefined;
 
@@ -23,7 +23,7 @@ function getQueryClient() {
 function ThemedRainbowKit({ children }: { children: ReactNode }) {
   const { resolvedTheme } = useTheme();
   return (
-    <RainbowKitProvider initialChain={localChain} theme={resolvedTheme === "light" ? lightTheme() : darkTheme()}>
+    <RainbowKitProvider initialChain={appChain} theme={resolvedTheme === "light" ? lightTheme() : darkTheme()}>
       {children}
     </RainbowKitProvider>
   );

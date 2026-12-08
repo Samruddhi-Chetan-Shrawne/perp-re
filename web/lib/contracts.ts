@@ -1,11 +1,11 @@
 import type { Abi, Address } from "viem";
 import { getAddress } from "viem";
 
-// ABIs come straight from the Foundry build output (run `forge build` in contracts/ first).
-import insuranceVaultArtifact from "../../contracts/out/InsuranceVault.sol/InsuranceVault.json";
-import poolShareArtifact from "../../contracts/out/InsuranceVault.sol/PoolShare.json";
-import mockNavOracleArtifact from "../../contracts/out/MockNavOracle.sol/MockNavOracle.json";
-import mockUsdcArtifact from "../../contracts/out/MockUSDC.sol/MockUSDC.json";
+// ABIs are copied from the Foundry build output by `npm run abis` (after `forge build` in contracts/).
+import insuranceVaultAbi from "./abi/InsuranceVault.json";
+import poolShareAbi from "./abi/PoolShare.json";
+import mockNavOracleAbi from "./abi/MockNavOracle.json";
+import mockUsdcAbi from "./abi/MockUSDC.json";
 
 export type ContractRef = { address: Address; abi: Abi };
 
@@ -17,22 +17,22 @@ function requireAddress(name: string, value: string | undefined): Address {
 
 export const insuranceVault: ContractRef = {
   address: requireAddress("NEXT_PUBLIC_INSURANCE_VAULT_ADDRESS", process.env.NEXT_PUBLIC_INSURANCE_VAULT_ADDRESS),
-  abi: insuranceVaultArtifact.abi as Abi,
+  abi: insuranceVaultAbi as Abi,
 };
 
 export const poolShare: ContractRef = {
   address: requireAddress("NEXT_PUBLIC_POOL_SHARE_ADDRESS", process.env.NEXT_PUBLIC_POOL_SHARE_ADDRESS),
-  abi: poolShareArtifact.abi as Abi,
+  abi: poolShareAbi as Abi,
 };
 
 export const navOracle: ContractRef = {
   address: requireAddress("NEXT_PUBLIC_NAV_ORACLE_ADDRESS", process.env.NEXT_PUBLIC_NAV_ORACLE_ADDRESS),
-  abi: mockNavOracleArtifact.abi as Abi,
+  abi: mockNavOracleAbi as Abi,
 };
 
 export const usdc: ContractRef = {
   address: requireAddress("NEXT_PUBLIC_USDC_ADDRESS", process.env.NEXT_PUBLIC_USDC_ADDRESS),
-  abi: mockUsdcArtifact.abi as Abi,
+  abi: mockUsdcAbi as Abi,
 };
 
 export const DEPLOYER = requireAddress("NEXT_PUBLIC_DEPLOYER", process.env.NEXT_PUBLIC_DEPLOYER);

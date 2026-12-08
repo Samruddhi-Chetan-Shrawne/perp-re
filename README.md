@@ -59,7 +59,7 @@ forge build
 forge script script/Deploy.s.sol --rpc-url anvil --broadcast
 ```
 
-`forge build` also writes the ABIs the web app imports. The script deploys the contracts, mints test USDC to the deployer (10M) and to the demo policyholder Carol (1M), and seeds the oracle with about one month of daily NAV for HLP, PF1, Growi HF and Elsewhere. It ends by printing `NEXT_PUBLIC_...` lines.
+The web app uses ABI copies committed in `web/lib/abi/`; after changing a contract, refresh them with `npm run abis` in `web/`. The script deploys the contracts, mints test USDC to the deployer (10M) and to the demo policyholder Carol (1M), and seeds the oracle with about one month of daily NAV for HLP, PF1, Growi HF and Elsewhere. It ends by printing `NEXT_PUBLIC_...` lines.
 
 **3. Start the web app**
 
@@ -98,7 +98,7 @@ cd contracts
 forge test
 ```
 
-24 tests, including fuzz tests and an invariant test of the pool's capital accounting.
+25 tests, including fuzz tests and an invariant test of the pool's capital accounting.
 
 ## Pricing analysis
 

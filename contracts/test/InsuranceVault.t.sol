@@ -130,6 +130,18 @@ contract InsuranceVaultTest is Test {
         assertEq(iv.shares().vault(), address(iv));
     }
 
+    function testOracleObservations_returnsHistoryWithOverwrite() public {
+        oracle.setNav(hlVault, t0 + 1 days, 0.9e18);
+        oracle.setNav(hlVault, t0 + 1 days, 0.95e18); // same timestamp overwrites
+        MockNavOracle.Observation[] memory obs = oracle.observations(hlVault);
+        assertEq(obs.length, 2);
+        assertEq(obs[0].timestamp, t0);
+        assertEq(obs[0].nav, NAV_ONE);
+        assertEq(obs[1].timestamp, t0 + 1 days);
+        assertEq(obs[1].nav, 0.95e18);
+        assertEq(oracle.observations(makeAddr("unknown")).length, 0);
+    }
+
     // ---------------------------------------------------------------- buyPolicy
 
     function testBuyPolicy_splitsFeeAndPremium() public {

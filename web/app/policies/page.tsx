@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { insuranceVault, vaultName } from "@/lib/contracts";
 import { fmtNav, fmtTime, fmtUsdc } from "@/lib/format";
 import { useChainTime, useTxRunner } from "@/lib/hooks";
+import { getEventsSinceDeploy } from "@/lib/logs";
 import { useAllPolicies } from "@/lib/policies";
 
 type Settlement = { policyId: bigint; peakNav: bigint; navAtEnd: bigint; drawdownBps: bigint; payout: bigint };
@@ -29,7 +30,7 @@ export default function PoliciesPage() {
     queryKey: ["policy-settlements"],
     enabled: !!client,
     queryFn: async () => {
-      const logs = await client!.getContractEvents({ ...insuranceVault, eventName: "PolicySettled", fromBlock: BigInt(0) });
+      const logs = await getEventsSinceDeploy(client!, { ...insuranceVault, eventName: "PolicySettled" });
       return new Map(
         logs.map((l) => {
           const a = l.args as unknown as Settlement;

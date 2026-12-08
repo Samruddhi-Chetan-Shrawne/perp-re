@@ -77,4 +77,11 @@ contract MockNavOracle is INavOracle, Ownable2Step {
     function observationCount(address vault) external view returns (uint256 count) {
         return _obs[vault].length;
     }
+
+    /// @notice Every stored observation for `vault`, oldest first (for front ends; avoids event-log queries).
+    /// @param vault Insured vault address.
+    /// @return obs Observations in increasing timestamp order.
+    function observations(address vault) external view returns (Observation[] memory obs) {
+        return _obs[vault];
+    }
 }

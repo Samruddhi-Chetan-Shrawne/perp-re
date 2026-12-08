@@ -1,0 +1,8 @@
+# Python dependencies for pricing/ (versions as used to produce the committed notebooks, Python 3.12).
+pandas==3.1.1
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+requests==2.34.2
+jupyter==1.1.1
+nbconvert==7.17.2
